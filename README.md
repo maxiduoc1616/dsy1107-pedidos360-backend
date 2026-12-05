@@ -157,11 +157,14 @@ no se pudo publicar el reintento -> basicNack(requeue=false) -> DLQ (nunca queda
 
 `DlqConsumer` lee las tres DLQ y registra en el log cada mensaje no entregado, con la cola
 de origen, el motivo (`rejected`, `expired` o `maxlen`, de la cabecera `x-death`), la
-routing key original, los intentos y el evento:
+routing key con que murió, los intentos y el evento. Salida real con el clúster local:
 
 ```
-[DLQ] mensaje no entregado | dlq=pedidos360.cocina.dlq | cola-origen=pedidos360.cocina.queue | motivo=rejected | veces=1 | routing-key=pedido.aceptado | intentos=3 | evento={"pedidoId":210,...}
+[DLQ] mensaje no entregado | dlq=pedidos360.cocina.dlq | cola-origen=pedidos360.cocina.queue | motivo=rejected | veces=1 | routing-key=pedidos360.cocina.queue | intentos=3 | evento={"pedidoId":210,"estado":"ACEPTADO",...}
 ```
+
+La routing key es el nombre de la cola porque los reintentos se republican directo a
+ella desde `.retry`; el estado del pedido (`ACEPTADO`) se ve en el evento.
 
 Al registrarlo, el mensaje se confirma y sale de la DLQ. Para que los mensajes se queden
 en la DLQ (por ejemplo, para mostrarlos en la Management UI o purgarlos con
