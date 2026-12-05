@@ -7,6 +7,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -124,6 +125,77 @@ class KafkaAdminControllerTests {
     void nombreConEspaciosDevuelve400() throws Exception {
         mockMvc.perform(get("/api/admin/kafka/topics/topic con espacios").with(admin()))
                 .andExpect(status().is4xxClientError());
+
+        verifyNoInteractions(port);
+    }
+
+    @Test
+    void modificarConfiguracionDevuelve200() throws Exception {
+        mockMvc.perform(put("/api/admin/kafka/topics/lab.auditoria/config")
+                        .with(admin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"configuraciones\":{\"retention.ms\":\"3600000\"}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mensaje").value("Configuraciones modificadas"))
+                .andExpect(jsonPath("$.recurso").value("lab.auditoria"));
+
+        verify(port).modificarConfiguraciones("lab.auditoria", Map.of("retention.ms", "3600000"));
+    }
+
+    @Test
+    void modificarConfiguracionSinClavesDevuelve400() throws Exception {
+        mockMvc.perform(put("/api/admin/kafka/topics/lab.auditoria/config")
+                        .with(admin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"configuraciones\":{}}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(port);
+    }
+
+    @Test
+    void modificarConfiguracionSinRolAdminDevuelve403() throws Exception {
+        mockMvc.perform(put("/api/admin/kafka/topics/lab.auditoria/config")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("SCOPE_Pedidos.Read")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"configuraciones\":{\"retention.ms\":\"3600000\"}}"))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(port);
+    }
+
+    @Test
+    void eliminarConfiguracionDevuelve200() throws Exception {
+        mockMvc.perform(delete("/api/admin/kafka/topics/lab.auditoria/config/retention.ms")
+                        .with(admin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recurso").value("lab.auditoria"));
+
+        verify(port).eliminarConfiguracion("lab.auditoria", "retention.ms");
+    }
+
+    @Test
+    void aumentarParticionesDevuelve200() throws Exception {
+        when(port.describirTopico("lab.auditoria")).thenReturn(
+                new TopicoResumen("lab.auditoria", 3, 1, List.of(), Map.of()));
+
+        mockMvc.perform(put("/api/admin/kafka/topics/lab.auditoria/particiones")
+                        .with(admin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"particiones\":6}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mensaje").value("Particiones aumentadas a 6"));
+
+        verify(port).aumentarParticiones("lab.auditoria", 6);
+    }
+
+    @Test
+    void aumentarParticionesDeTopicoProtegidoDevuelve409() throws Exception {
+        mockMvc.perform(put("/api/admin/kafka/topics/sensores-temperatura/particiones")
+                        .with(admin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"particiones\":6}"))
+                .andExpect(status().isConflict());
 
         verifyNoInteractions(port);
     }

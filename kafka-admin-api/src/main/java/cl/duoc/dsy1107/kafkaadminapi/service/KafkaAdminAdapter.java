@@ -21,12 +21,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 import org.apache.kafka.clients.admin.AdminClient;
+import org.apache.kafka.clients.admin.AlterConfigOp;
 import org.apache.kafka.clients.admin.Config;
 import org.apache.kafka.clients.admin.ConfigEntry;
 import org.apache.kafka.clients.admin.ConsumerGroupDescription;
 import org.apache.kafka.clients.admin.ConsumerGroupListing;
 import org.apache.kafka.clients.admin.DescribeClusterResult;
 import org.apache.kafka.clients.admin.ListOffsetsResult.ListOffsetsResultInfo;
+import org.apache.kafka.clients.admin.NewPartitions;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.admin.OffsetSpec;
 import org.apache.kafka.clients.admin.TopicDescription;
@@ -37,8 +39,11 @@ import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.config.ConfigResource;
 import org.apache.kafka.common.config.TopicConfig;
 import org.apache.kafka.common.errors.GroupIdNotFoundException;
+import org.apache.kafka.common.errors.InvalidConfigurationException;
 import org.apache.kafka.common.errors.InvalidPartitionsException;
 import org.apache.kafka.common.errors.InvalidReplicationFactorException;
+import org.apache.kafka.common.errors.InvalidRequestException;
+import org.apache.kafka.common.errors.PolicyViolationException;
 import org.apache.kafka.common.errors.TopicExistsException;
 import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
 import org.springframework.http.HttpStatus;
@@ -107,6 +112,28 @@ public class KafkaAdminAdapter implements KafkaAdminPort {
     }
 
     @Override
+    public void modificarConfiguraciones(String nombre, Map<String, String> configuraciones) {
+        List<AlterConfigOp> operaciones = configuraciones.entrySet().stream()
+                .map(entrada -> new AlterConfigOp(
+                        new ConfigEntry(entrada.getKey(), entrada.getValue()),
+                        AlterConfigOp.OpType.SET))
+                .toList();
+        alterarConfiguraciones(nombre, operaciones);
+    }
+
+    @Override
+    public void eliminarConfiguracion(String nombre, String clave) {
+        alterarConfiguraciones(nombre, List.of(new AlterConfigOp(
+                new ConfigEntry(clave, null), AlterConfigOp.OpType.DELETE)));
+    }
+
+    @Override
+    public void aumentarParticiones(String nombre, int particiones) {
+        esperar(admin.createPartitions(
+                Map.of(nombre, NewPartitions.increaseTo(particiones))).all());
+    }
+
+    @Override
     public List<GrupoResumen> listarGrupos() {
         Collection<ConsumerGroupListing> listado = esperar(admin.listConsumerGroups().valid());
         if (listado.isEmpty()) {
@@ -158,6 +185,11 @@ public class KafkaAdminAdapter implements KafkaAdminPort {
         particiones.sort(Comparator.comparing(LagParticion::topico)
                 .thenComparingInt(LagParticion::particion));
         return new LagResponse(grupo, lagTotal, particiones);
+    }
+
+    private void alterarConfiguraciones(String nombre, Collection<AlterConfigOp> operaciones) {
+        ConfigResource recurso = new ConfigResource(ConfigResource.Type.TOPIC, nombre);
+        esperar(admin.incrementalAlterConfigs(Map.of(recurso, operaciones)).all());
     }
 
     private Map<String, String> configuraciones(String nombre) {
@@ -222,7 +254,10 @@ public class KafkaAdminAdapter implements KafkaAdminPort {
             return new AdminKafkaException(causa.getMessage(), HttpStatus.CONFLICT);
         }
         if (causa instanceof InvalidPartitionsException
-                || causa instanceof InvalidReplicationFactorException) {
+                || causa instanceof InvalidReplicationFactorException
+                || causa instanceof InvalidConfigurationException
+                || causa instanceof InvalidRequestException
+                || causa instanceof PolicyViolationException) {
             return new AdminKafkaException(causa.getMessage(), HttpStatus.BAD_REQUEST);
         }
         return new AdminKafkaException(

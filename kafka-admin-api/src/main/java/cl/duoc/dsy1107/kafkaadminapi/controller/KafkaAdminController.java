@@ -1,10 +1,12 @@
 package cl.duoc.dsy1107.kafkaadminapi.controller;
 
 import cl.duoc.dsy1107.kafkaadminapi.dto.ClusterResponse;
+import cl.duoc.dsy1107.kafkaadminapi.dto.ConfiguracionRequest;
 import cl.duoc.dsy1107.kafkaadminapi.dto.GrupoResumen;
 import cl.duoc.dsy1107.kafkaadminapi.dto.LagResponse;
 import cl.duoc.dsy1107.kafkaadminapi.dto.Nombres;
 import cl.duoc.dsy1107.kafkaadminapi.dto.OperacionResponse;
+import cl.duoc.dsy1107.kafkaadminapi.dto.ParticionesRequest;
 import cl.duoc.dsy1107.kafkaadminapi.dto.TopicoRequest;
 import cl.duoc.dsy1107.kafkaadminapi.dto.TopicoResumen;
 import cl.duoc.dsy1107.kafkaadminapi.service.KafkaAdminService;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -30,6 +33,9 @@ import org.springframework.web.bind.annotation.RestController;
  *   GET    /api/admin/kafka/topics/{nombre}         detalle y configuraciones
  *   POST   /api/admin/kafka/topics                  crear topic
  *   DELETE /api/admin/kafka/topics/{nombre}         eliminar topic no protegido
+ *   PUT    /api/admin/kafka/topics/{nombre}/config  modificar configuraciones (retention.ms, ...)
+ *   DELETE /api/admin/kafka/topics/{nombre}/config/{clave}  volver la configuración al default
+ *   PUT    /api/admin/kafka/topics/{nombre}/particiones     aumentar particiones
  *   GET    /api/admin/kafka/groups                  consumer groups
  *   GET    /api/admin/kafka/groups/{grupo}/lag      offsets y lag por partición
  *
@@ -74,6 +80,34 @@ public class KafkaAdminController {
             @Pattern(regexp = Nombres.PATRON, message = "nombre " + Nombres.MENSAJE) String nombre) {
         service.eliminarTopico(nombre);
         return new OperacionResponse("Topic eliminado", nombre);
+    }
+
+    @PutMapping("/topics/{nombre}/config")
+    public OperacionResponse modificarConfiguraciones(
+            @PathVariable
+            @Pattern(regexp = Nombres.PATRON, message = "nombre " + Nombres.MENSAJE) String nombre,
+            @Valid @RequestBody ConfiguracionRequest solicitud) {
+        service.modificarConfiguraciones(nombre, solicitud.configuraciones());
+        return new OperacionResponse("Configuraciones modificadas", nombre);
+    }
+
+    @DeleteMapping("/topics/{nombre}/config/{clave}")
+    public OperacionResponse eliminarConfiguracion(
+            @PathVariable
+            @Pattern(regexp = Nombres.PATRON, message = "nombre " + Nombres.MENSAJE) String nombre,
+            @PathVariable String clave) {
+        service.eliminarConfiguracion(nombre, clave);
+        return new OperacionResponse("Configuración " + clave + " restablecida al default", nombre);
+    }
+
+    @PutMapping("/topics/{nombre}/particiones")
+    public OperacionResponse aumentarParticiones(
+            @PathVariable
+            @Pattern(regexp = Nombres.PATRON, message = "nombre " + Nombres.MENSAJE) String nombre,
+            @Valid @RequestBody ParticionesRequest solicitud) {
+        service.aumentarParticiones(nombre, solicitud.particiones());
+        return new OperacionResponse(
+                "Particiones aumentadas a " + solicitud.particiones(), nombre);
     }
 
     @GetMapping("/groups")

@@ -9,8 +9,10 @@ import static org.mockito.Mockito.when;
 
 import cl.duoc.dsy1107.kafkaadminapi.dto.LagResponse;
 import cl.duoc.dsy1107.kafkaadminapi.dto.TopicoRequest;
+import cl.duoc.dsy1107.kafkaadminapi.dto.TopicoResumen;
 import cl.duoc.dsy1107.kafkaadminapi.exception.AdminKafkaException;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
@@ -86,5 +88,86 @@ class KafkaAdminServiceTests {
         when(port.lag("grupo-monitor-s13")).thenReturn(respuesta);
 
         assertThat(service.lag("grupo-monitor-s13")).isSameAs(respuesta);
+    }
+
+    @Test
+    void modificarConfiguracionPermitidaDelegaEnElPuerto() {
+        Map<String, String> cambios = Map.of("retention.ms", "3600000");
+
+        service.modificarConfiguraciones("lab.auditoria", cambios);
+
+        verify(port).modificarConfiguraciones("lab.auditoria", cambios);
+    }
+
+    @Test
+    void modificarConfiguracionNoEditableDevuelve400() {
+        assertThatThrownBy(() -> service.modificarConfiguraciones(
+                "lab.auditoria", Map.of("unclean.leader.election.enable", "true")))
+                .isInstanceOf(AdminKafkaException.class)
+                .extracting(e -> ((AdminKafkaException) e).getStatus())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+
+        verify(port, never()).modificarConfiguraciones(
+                "lab.auditoria", Map.of("unclean.leader.election.enable", "true"));
+    }
+
+    @Test
+    void modificarConfiguracionConValorVacioDevuelve400() {
+        assertThatThrownBy(() -> service.modificarConfiguraciones(
+                "lab.auditoria", Map.of("retention.ms", " ")))
+                .isInstanceOf(AdminKafkaException.class)
+                .extracting(e -> ((AdminKafkaException) e).getStatus())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void modificarTopicoProtegidoDevuelve409() {
+        assertThatThrownBy(() -> service.modificarConfiguraciones(
+                "sensores-temperatura", Map.of("retention.ms", "3600000")))
+                .isInstanceOf(AdminKafkaException.class)
+                .extracting(e -> ((AdminKafkaException) e).getStatus())
+                .isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void eliminarConfiguracionDelegaEnElPuerto() {
+        service.eliminarConfiguracion("lab.auditoria", "retention.ms");
+
+        verify(port).eliminarConfiguracion("lab.auditoria", "retention.ms");
+    }
+
+    @Test
+    void aumentarParticionesDelegaEnElPuerto() {
+        when(port.describirTopico("lab.auditoria")).thenReturn(topico("lab.auditoria", 3));
+
+        service.aumentarParticiones("lab.auditoria", 6);
+
+        verify(port).aumentarParticiones("lab.auditoria", 6);
+    }
+
+    @Test
+    void reducirOMantenerParticionesDevuelve400() {
+        when(port.describirTopico("lab.auditoria")).thenReturn(topico("lab.auditoria", 3));
+
+        assertThatThrownBy(() -> service.aumentarParticiones("lab.auditoria", 3))
+                .isInstanceOf(AdminKafkaException.class)
+                .extracting(e -> ((AdminKafkaException) e).getStatus())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+
+        verify(port, never()).aumentarParticiones("lab.auditoria", 3);
+    }
+
+    @Test
+    void aumentarParticionesDeTopicoProtegidoDevuelve409() {
+        assertThatThrownBy(() -> service.aumentarParticiones("sensores-alertas", 6))
+                .isInstanceOf(AdminKafkaException.class)
+                .extracting(e -> ((AdminKafkaException) e).getStatus())
+                .isEqualTo(HttpStatus.CONFLICT);
+
+        verify(port, never()).aumentarParticiones("sensores-alertas", 6);
+    }
+
+    private static TopicoResumen topico(String nombre, int particiones) {
+        return new TopicoResumen(nombre, particiones, 1, List.of(), Map.of());
     }
 }

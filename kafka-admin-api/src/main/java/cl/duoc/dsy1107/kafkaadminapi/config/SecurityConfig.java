@@ -72,6 +72,7 @@ public class SecurityConfig {
                 List.of(
                         "GET",
                         "POST",
+                        "PUT",
                         "DELETE",
                         "OPTIONS"));
         config.setAllowedHeaders(

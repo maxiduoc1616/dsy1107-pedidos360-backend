@@ -202,11 +202,18 @@ Lecturas y alertas se guardan **solo en memoria** (hasta 50 de cada una).
 | GET | `/api/admin/kafka/topics/{nombre}` | Detalle de un topic |
 | POST | `/api/admin/kafka/topics` | Crear topic (`nombre`, `particiones`, `replicas`, `retencionMs`) |
 | DELETE | `/api/admin/kafka/topics/{nombre}` | Eliminar topic no protegido |
+| PUT | `/api/admin/kafka/topics/{nombre}/config` | Modificar configuraciones (`{"configuraciones":{"retention.ms":"3600000"}}`) |
+| DELETE | `/api/admin/kafka/topics/{nombre}/config/{clave}` | Volver una configuración al default del broker |
+| PUT | `/api/admin/kafka/topics/{nombre}/particiones` | Aumentar particiones (`{"particiones":6}`) |
 | GET | `/api/admin/kafka/groups` | Consumer groups |
 | GET | `/api/admin/kafka/groups/{grupo}/lag` | Offset actual, offset final y lag por partición |
 
 Los topics `sensores-temperatura`, `sensores-alertas`, sus DLT y
-`__consumer_offsets` están protegidos: se pueden consultar, pero no eliminar.
+`__consumer_offsets` están protegidos: se pueden consultar, pero no eliminar ni modificar.
+
+Configuraciones editables: `retention.ms`, `retention.bytes`, `cleanup.policy`,
+`delete.retention.ms`, `min.insync.replicas`, `max.message.bytes`, `segment.ms` y
+`segment.bytes`. Otra clave responde 400; reducir particiones también.
 
 ```powershell
 cd kafka-admin-api
