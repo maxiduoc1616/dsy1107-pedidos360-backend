@@ -76,13 +76,14 @@ La base ya la creaste. Solo hay que confirmar los datos y copiar el endpoint.
    | SSH | 22 | Personalizado → escribe `com.amazonaws.us-east-1.ec2-instance-connect` | terminal del navegador |
    | TCP personalizado | 8080 | 0.0.0.0/0 | lo llama API Gateway |
    | TCP personalizado | 8081 | 0.0.0.0/0 | lo llama API Gateway |
-   | TCP personalizado | 8082 | Mi IP | administrador RabbitMQ (`rabbit-admin-api`) desde Postman |
+   | TCP personalizado | 8082 | 0.0.0.0/0 | administrador RabbitMQ (`rabbit-admin-api`): lo llama API Gateway; exige token con rol Admin |
    | TCP personalizado | 15672 | Mi IP | Management UI de `rabbit1` |
    | TCP personalizado | 15673 | Mi IP | Management UI de `rabbit2` |
 
    Los puertos AMQP (5672 y 5673) **no** se abren: solo los usan los servicios de la misma
-   instancia. Si otro integrante necesita la Management UI o el administrador, agrega su IP
-   como otra regla. Si la instancia ya existe, estas reglas se agregan en EC2 → **Grupos de
+   instancia. Si otro integrante necesita la Management UI, agrega su IP como otra regla.
+   Si los servicios Kafka (8084, 8085 y 8086) se despliegan en una EC2, abra esos puertos
+   a 0.0.0.0/0 en su grupo de seguridad para que los alcance el API Gateway. Si la instancia ya existe, estas reglas se agregan en EC2 → **Grupos de
    seguridad** → `dsy1107-ec2-sg` → **Editar reglas de entrada**.
 
 7. **Configurar almacenamiento**: deja 8 GiB gp3.
@@ -211,7 +212,9 @@ RABBITMQ_PASSWORD='<clave>' python monitor/monitor_queues.py --una-vez
 ### 4.4 Administrador y fallo controlado (EP4-08 y EP4-09)
 
 Los dos exigen un token de Entra con rol **Admin** (se obtiene desde la app con la cuenta
-`admin.p360`). No pasan por el API Gateway: se llaman directo a la instancia.
+`admin.p360`). Se pueden llamar directo a la instancia, como en esta tabla, o por el API
+Gateway después del paso 5, con la misma ruta sobre el Invoke URL
+(`<INVOKE-URL>/api/admin/rabbit/...`).
 
 | Qué | Request |
 |---|---|
@@ -231,6 +234,10 @@ Abre `infra/api-gateway-openapi.yaml` y reemplaza, con Ctrl+H:
 
 - `TU-EC2-DNS` → la IP pública de la EC2
 - `TU-EC2-CATALOGO-DNS` → la misma IP (cambia solo el puerto, 8081)
+- `TU-EC2-KAFKA-DNS` → la IP de la instancia donde corren `kafka-admin-api` (8084),
+  `ms-productor-sensores` (8085) y `ms-monitor-sensores` (8086). Si no despliega Kafka en
+  la nube, borre del archivo el bloque `# ---- Kafka` antes de importar, para no publicar
+  rutas sin backend.
 - El dominio de Vercel ya viene puesto en el CORS; cámbialo solo si usas otro
 
 Guarda el archivo. **No lo subas al repo con la IP dentro**, es un valor de tu sesión.
@@ -253,7 +260,10 @@ Guarda el archivo. **No lo subas al repo con la IP dentro**, es un valor de tu s
    - Audience: `371e0368-c37d-4768-9266-0212824e67ba`
    - Scope: `Pedidos.Read`
 3. Menú izquierdo → **Rutas** (*Routes*): confirma que `/api/publico` esté **sin**
-   authorizer y el resto **con** authorizer.
+   authorizer y el resto **con** authorizer. El archivo publica todos los endpoints del
+   backend: pedidos, catálogo, laboratorio DLQ, `rabbit-admin-api` y los servicios Kafka.
+   Solo quedan fuera `/api/catalog/stock/*` (uso interno de `pedidos-api`) y
+   `/api/monitor/stream` (SSE; API Gateway corta las conexiones a los 30 s).
 
 ### 5.4 Invoke URL
 
@@ -271,7 +281,8 @@ curl -i <INVOKE-URL>/api/orders      # 401
 ```
 
 Si `/api/publico` da 500 o 503, el Gateway no está alcanzando la EC2: revisa la IP en las
-integraciones y que los puertos 8080 y 8081 estén abiertos.
+integraciones y que los puertos 8080, 8081 y 8082 (y 8084-8086 si publica Kafka) estén
+abiertos.
 
 ---
 

@@ -421,7 +421,9 @@ La guía completa, paso a paso, está en [`infra/DEPLOY.md`](infra/DEPLOY.md). E
 3. `infra/deploy-ec2.sh` compila y sube los JAR y el clúster de dos nodos
    (`infra/rabbitmq-cloud/`), lo levanta y aplica la política de retención.
 4. Importar `infra/api-gateway-openapi.yaml` en API Gateway como HTTP API y reemplazar
-   `TU-EC2-DNS` y `TU-EC2-CATALOGO-DNS` por la IP de la instancia.
+   `TU-EC2-DNS`, `TU-EC2-CATALOGO-DNS` y `TU-EC2-KAFKA-DNS` por la IP de cada instancia.
+   Publica todos los endpoints: pedidos, catálogo, `rabbit-admin-api`, `kafka-admin-api`,
+   productor y monitor de sensores (salvo `/api/catalog/stock/*` y el SSE del monitor).
 5. Publicar el frontend y completar `environment.prod.ts` con la URL del Gateway.
 6. Agregar el dominio de producción como redirect URI en Entra y en el CORS de los
    servicios.

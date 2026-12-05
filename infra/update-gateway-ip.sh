@@ -2,20 +2,29 @@
 # Reemplaza la IP de la EC2 en todas las integraciones de la HTTP API.
 # Útil cada vez que el Learner Lab cambia la IP pública de la instancia.
 #
-#   ./infra/update-gateway-ip.sh <api-id> <ip-nueva>
+#   ./infra/update-gateway-ip.sh <api-id> <ip-nueva> [puertos]
+#
+# [puertos] es opcional: una expresión como "8084|8085|8086" limita el cambio a
+# esas integraciones (por ejemplo, si Kafka corre en otra instancia). Sin él se
+# actualizan todas.
 #
 # Requiere AWS CLI configurado con las credenciales del laboratorio
 # (AWS Details -> AWS CLI -> copiar el bloque a ~/.aws/credentials).
 set -euo pipefail
 
 API_ID="${1:?Uso: $0 <api-id> <ip-nueva>}"
-IP_NUEVA="${2:?Uso: $0 <api-id> <ip-nueva>}"
+IP_NUEVA="${2:?Uso: $0 <api-id> <ip-nueva> [puertos]}"
+PUERTOS="${3:-}"
 REGION="${AWS_REGION:-us-east-1}"
 
 echo "==> Integraciones actuales"
 aws apigatewayv2 get-integrations --api-id "$API_ID" --region "$REGION" \
   --query 'Items[].[IntegrationId,IntegrationUri]' --output text |
 while read -r id uri; do
+  if [[ -n "$PUERTOS" ]] && ! [[ "$uri" =~ :(${PUERTOS})/ ]]; then
+    echo "fuera del filtro: $uri"
+    continue
+  fi
   # Cambia solo el host, conservando puerto y ruta.
   nueva=$(echo "$uri" | sed -E "s#http://[^:/]+#http://${IP_NUEVA}#")
   if [[ "$nueva" == "$uri" ]]; then

@@ -1,14 +1,21 @@
 # =============================================================================
 # Pedidos360 - AWS API Gateway (HTTP API) delante de los microservicios en EC2
 #
-# Flujo: Angular + MSAL (Access Token) -> API Gateway (JWT Authorizer) -> EC2 (pedidos-api / catalogo-api) -> RDS
+# Flujo: Angular + MSAL (Access Token) -> API Gateway (JWT Authorizer) -> microservicios en EC2
 #
-# Los endpoints /api/catalog/stock/* NO se publican: solo los llama pedidos-api internamente.
+# Publica todos los endpoints del backend:
+#   pedidos-api (8080), catalogo-api (8081), rabbit-admin-api (8082),
+#   kafka-admin-api (8084), ms-productor-sensores (8085) y ms-monitor-sensores (8086).
+# Excepciones:
+#   - /api/catalog/stock/* : solo los llama pedidos-api internamente.
+#   - /api/monitor/stream  : SSE de larga duración; HTTP API corta a los 30 s,
+#     se consume directo en el puerto 8086 (o la página / del monitor).
 #
 # Para publicar:
 #   1) API Gateway -> Create API -> HTTP API -> Import -> subir este archivo.
-#   2) Reemplazar TU-EC2-DNS (pedidos-api) y TU-EC2-CATALOGO-DNS (catalogo-api)
-#      por el DNS/IP de cada instancia EC2.
+#   2) Reemplazar TU-EC2-DNS (pedidos-api y rabbit-admin-api), TU-EC2-CATALOGO-DNS
+#      (catalogo-api) y TU-EC2-KAFKA-DNS (servicios Kafka) por el DNS/IP de cada
+#      instancia EC2. Si todo corre en la misma instancia, es la misma IP.
 #   3) El CORS ya apunta al frontend en Vercel; ajustarlo si cambia el dominio.
 #   4) Crear el stage "prod" con auto-deploy.
 #
@@ -18,7 +25,7 @@
 openapi: "3.0.1"
 info:
   title: pedidos360-api
-  description: Punto de entrada a pedidos-api. Valida JWT de Microsoft Entra ID.
+  description: Punto de entrada a los microservicios de Pedidos360. Valida JWT de Microsoft Entra ID.
   version: "1.0.0"
 
 x-amazon-apigateway-cors:
@@ -29,6 +36,7 @@ x-amazon-apigateway-cors:
     - GET
     - POST
     - PUT
+    - DELETE
     - OPTIONS
   allowHeaders:
     - Authorization
@@ -231,6 +239,483 @@ paths:
         type: http_proxy
         httpMethod: GET
         uri: "http://TU-EC2-DNS:8080/api/me"
+        payloadFormatVersion: "1.0"
+
+
+  # Fallo controlado para demostrar retry y DLQ (pedidos-api). Solo existe con
+  # PEDIDOS360_LAB_HABILITADO=true y exige rol Admin.
+
+  /api/lab/pedidos/aceptar:
+    post:
+      summary: Publica un pedido marcado para fallar (laboratorio DLQ)
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "202":
+          description: Eventos publicados
+        "401":
+          description: Sin token o token inválido
+        "403":
+          description: Sin scope Pedidos.Read o sin rol Admin (Spring)
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: POST
+        uri: "http://TU-EC2-DNS:8080/api/lab/pedidos/aceptar"
+        payloadFormatVersion: "1.0"
+
+
+  # ---- rabbit-admin-api (misma EC2, puerto 8082) - rol Admin ----
+
+  /api/admin/rabbit/queues:
+    post:
+      summary: Crea una cola (ttlMs, maxLength y deadLetterExchange opcionales)
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "201":
+          description: Cola creada
+        "401":
+          description: Sin token o token inválido
+        "403":
+          description: Sin scope Pedidos.Read o sin rol Admin (Spring)
+        "400":
+          description: Datos inválidos
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: POST
+        uri: "http://TU-EC2-DNS:8082/api/admin/rabbit/queues"
+        payloadFormatVersion: "1.0"
+
+  /api/admin/rabbit/queues/{nombre}:
+    get:
+      summary: Mensajes Ready y consumers de la cola
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Sin token o token inválido
+        "403":
+          description: Sin scope Pedidos.Read o sin rol Admin (Spring)
+        "404":
+          description: La cola no existe
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: GET
+        uri: "http://TU-EC2-DNS:8082/api/admin/rabbit/queues/{nombre}"
+        payloadFormatVersion: "1.0"
+    delete:
+      summary: Elimina una cola
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Sin token o token inválido
+        "403":
+          description: Sin scope Pedidos.Read o sin rol Admin (Spring)
+        "409":
+          description: Topología protegida pedidos360.*
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: DELETE
+        uri: "http://TU-EC2-DNS:8082/api/admin/rabbit/queues/{nombre}"
+        payloadFormatVersion: "1.0"
+
+  /api/admin/rabbit/queues/{nombre}/mensajes:
+    delete:
+      summary: Purga los mensajes de una cola (por ejemplo, una DLQ revisada)
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Sin token o token inválido
+        "403":
+          description: Sin scope Pedidos.Read o sin rol Admin (Spring)
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: DELETE
+        uri: "http://TU-EC2-DNS:8082/api/admin/rabbit/queues/{nombre}/mensajes"
+        payloadFormatVersion: "1.0"
+
+  /api/admin/rabbit/exchanges:
+    post:
+      summary: Crea un exchange direct o topic
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "201":
+          description: Exchange creado
+        "401":
+          description: Sin token o token inválido
+        "403":
+          description: Sin scope Pedidos.Read o sin rol Admin (Spring)
+        "400":
+          description: Datos inválidos
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: POST
+        uri: "http://TU-EC2-DNS:8082/api/admin/rabbit/exchanges"
+        payloadFormatVersion: "1.0"
+
+  /api/admin/rabbit/exchanges/{nombre}:
+    delete:
+      summary: Elimina un exchange
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Sin token o token inválido
+        "403":
+          description: Sin scope Pedidos.Read o sin rol Admin (Spring)
+        "409":
+          description: Topología protegida pedidos360.*
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: DELETE
+        uri: "http://TU-EC2-DNS:8082/api/admin/rabbit/exchanges/{nombre}"
+        payloadFormatVersion: "1.0"
+
+  /api/admin/rabbit/bindings:
+    post:
+      summary: Crea un binding
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "201":
+          description: Binding creado
+        "401":
+          description: Sin token o token inválido
+        "403":
+          description: Sin scope Pedidos.Read o sin rol Admin (Spring)
+        "400":
+          description: Datos inválidos
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: POST
+        uri: "http://TU-EC2-DNS:8082/api/admin/rabbit/bindings"
+        payloadFormatVersion: "1.0"
+    delete:
+      summary: Elimina un binding
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Sin token o token inválido
+        "403":
+          description: Sin scope Pedidos.Read o sin rol Admin (Spring)
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: DELETE
+        uri: "http://TU-EC2-DNS:8082/api/admin/rabbit/bindings"
+        payloadFormatVersion: "1.0"
+
+
+  # ---- Kafka (EC2 de Kafka: kafka-admin-api 8084, productor 8085, monitor 8086) ----
+  # Si Kafka corre en la misma EC2, use la misma IP que TU-EC2-DNS.
+
+  /api/admin/kafka/cluster:
+    get:
+      summary: Cluster ID, controller y brokers
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Sin token o token inválido
+        "403":
+          description: Sin scope Pedidos.Read o sin rol Admin (Spring)
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: GET
+        uri: "http://TU-EC2-KAFKA-DNS:8084/api/admin/kafka/cluster"
+        payloadFormatVersion: "1.0"
+
+  /api/admin/kafka/topics:
+    get:
+      summary: Lista topics con particiones y réplicas
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Sin token o token inválido
+        "403":
+          description: Sin scope Pedidos.Read o sin rol Admin (Spring)
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: GET
+        uri: "http://TU-EC2-KAFKA-DNS:8084/api/admin/kafka/topics"
+        payloadFormatVersion: "1.0"
+    post:
+      summary: Crea un topic
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "201":
+          description: Topic creado
+        "401":
+          description: Sin token o token inválido
+        "403":
+          description: Sin scope Pedidos.Read o sin rol Admin (Spring)
+        "409":
+          description: El topic ya existe
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: POST
+        uri: "http://TU-EC2-KAFKA-DNS:8084/api/admin/kafka/topics"
+        payloadFormatVersion: "1.0"
+
+  /api/admin/kafka/topics/{nombre}:
+    get:
+      summary: Detalle y configuraciones de un topic
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Sin token o token inválido
+        "403":
+          description: Sin scope Pedidos.Read o sin rol Admin (Spring)
+        "404":
+          description: El topic no existe
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: GET
+        uri: "http://TU-EC2-KAFKA-DNS:8084/api/admin/kafka/topics/{nombre}"
+        payloadFormatVersion: "1.0"
+    delete:
+      summary: Elimina un topic no protegido
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Sin token o token inválido
+        "403":
+          description: Sin scope Pedidos.Read o sin rol Admin (Spring)
+        "409":
+          description: Topic protegido
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: DELETE
+        uri: "http://TU-EC2-KAFKA-DNS:8084/api/admin/kafka/topics/{nombre}"
+        payloadFormatVersion: "1.0"
+
+  /api/admin/kafka/topics/{nombre}/config:
+    put:
+      summary: Modifica configuraciones del topic
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Sin token o token inválido
+        "403":
+          description: Sin scope Pedidos.Read o sin rol Admin (Spring)
+        "400":
+          description: Configuración no editable
+        "409":
+          description: Topic protegido
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: PUT
+        uri: "http://TU-EC2-KAFKA-DNS:8084/api/admin/kafka/topics/{nombre}/config"
+        payloadFormatVersion: "1.0"
+
+  /api/admin/kafka/topics/{nombre}/config/{clave}:
+    delete:
+      summary: Devuelve la configuración al default del broker
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Sin token o token inválido
+        "403":
+          description: Sin scope Pedidos.Read o sin rol Admin (Spring)
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: DELETE
+        uri: "http://TU-EC2-KAFKA-DNS:8084/api/admin/kafka/topics/{nombre}/config/{clave}"
+        payloadFormatVersion: "1.0"
+
+  /api/admin/kafka/topics/{nombre}/particiones:
+    put:
+      summary: Aumenta las particiones del topic
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Sin token o token inválido
+        "403":
+          description: Sin scope Pedidos.Read o sin rol Admin (Spring)
+        "400":
+          description: Solo se pueden aumentar
+        "409":
+          description: Topic protegido
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: PUT
+        uri: "http://TU-EC2-KAFKA-DNS:8084/api/admin/kafka/topics/{nombre}/particiones"
+        payloadFormatVersion: "1.0"
+
+  /api/admin/kafka/groups:
+    get:
+      summary: Consumer groups
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Sin token o token inválido
+        "403":
+          description: Sin scope Pedidos.Read o sin rol Admin (Spring)
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: GET
+        uri: "http://TU-EC2-KAFKA-DNS:8084/api/admin/kafka/groups"
+        payloadFormatVersion: "1.0"
+
+  /api/admin/kafka/groups/{grupo}/lag:
+    get:
+      summary: Offsets y lag por partición
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Sin token o token inválido
+        "403":
+          description: Sin scope Pedidos.Read o sin rol Admin (Spring)
+        "404":
+          description: El grupo no existe
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: GET
+        uri: "http://TU-EC2-KAFKA-DNS:8084/api/admin/kafka/groups/{grupo}/lag"
+        payloadFormatVersion: "1.0"
+
+  /api/lecturas:
+    post:
+      summary: Publica una lectura de sensor en Kafka
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "202":
+          description: Publicada con partición y offset
+        "401":
+          description: Sin token o token inválido
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: POST
+        uri: "http://TU-EC2-KAFKA-DNS:8085/api/lecturas"
+        payloadFormatVersion: "1.0"
+
+  /api/lecturas/estado:
+    get:
+      summary: Bootstrap, topic, particiones y réplicas del productor
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Sin token o token inválido
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: GET
+        uri: "http://TU-EC2-KAFKA-DNS:8085/api/lecturas/estado"
+        payloadFormatVersion: "1.0"
+
+  /api/monitor/lecturas:
+    get:
+      summary: Últimas 50 lecturas consumidas
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Sin token o token inválido
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: GET
+        uri: "http://TU-EC2-KAFKA-DNS:8086/api/monitor/lecturas"
+        payloadFormatVersion: "1.0"
+
+  /api/monitor/alertas:
+    get:
+      summary: Últimas 50 alertas publicadas
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Sin token o token inválido
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: GET
+        uri: "http://TU-EC2-KAFKA-DNS:8086/api/monitor/alertas"
+        payloadFormatVersion: "1.0"
+
+  /api/monitor/estado:
+    get:
+      summary: Grupo, reglas y contadores del monitor
+      security:
+        - EntraJwtAuthorizer:
+            - Pedidos.Read
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Sin token o token inválido
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: GET
+        uri: "http://TU-EC2-KAFKA-DNS:8086/api/monitor/estado"
         payloadFormatVersion: "1.0"
 
 components:
