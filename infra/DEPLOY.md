@@ -127,8 +127,8 @@ también para una instancia que ya estaba funcionando con la EV2.
 En **Git Bash**, desde la carpeta del repo:
 
 ```bash
-scp -i /c/Users/diego/aws/labsuser.pem infra/ec2-rabbitmq-setup.sh ec2-user@<IP-PUBLICA>:/tmp/
-ssh -i /c/Users/diego/aws/labsuser.pem ec2-user@<IP-PUBLICA>
+scp -i <ruta-a>/labsuser.pem infra/ec2-rabbitmq-setup.sh ec2-user@<IP-PUBLICA>:/tmp/
+ssh -i <ruta-a>/labsuser.pem ec2-user@<IP-PUBLICA>
 ```
 
 Ya dentro de la instancia, elige una clave nueva para RabbitMQ (no `labpass`) y ejecuta:
@@ -147,12 +147,12 @@ RabbitMQ es `pedidos360`.
 
 ### 4.1 Compilar y subir
 
-En **Git Bash**, desde la carpeta del repo:
+En **Git Bash**, desde la raíz de este repositorio (backend):
 
 ```bash
-cd /c/Users/diego/Documents/cloud-nativa-angular-ev1/cloud-native-angular
-chmod 400 /c/Users/diego/aws/labsuser.pem
-./infra/deploy-ec2.sh <IP-PUBLICA> /c/Users/diego/aws/labsuser.pem
+cd <ruta>/dsy1107-pedidos360-backend
+chmod 400 <ruta-a>/labsuser.pem
+./infra/deploy-ec2.sh <IP-PUBLICA> <ruta-a>/labsuser.pem
 ```
 
 Eso compila los tres servicios y sube los JAR y el compose del clúster
@@ -277,7 +277,7 @@ integraciones y que los puertos 8080 y 8081 estén abiertos.
 
 ## Paso 6. Frontend contra el Gateway
 
-1. Abre `cloud-native-angular/src/environments/environment.ts` y reemplaza:
+1. En el repositorio del frontend, abre `src/environments/environment.ts` y reemplaza:
 
 ```ts
 apiBaseUrl: "<INVOKE-URL>",
@@ -287,7 +287,7 @@ catalogoBaseUrl: "<INVOKE-URL>",
 2. En Git Bash o PowerShell:
 
 ```bash
-cd cloud-native-angular
+cd <ruta>/dsy1107-pedidos360-frontend
 npm start
 ```
 
@@ -324,8 +324,8 @@ psql -h <ENDPOINT-RDS> -U postgres -d catalogodb -c "SELECT nombre, stock FROM p
 ## Paso 8. Publicar el frontend en Vercel (opcional)
 
 1. Completa `environment.prod.ts` con el Invoke URL y el dominio que tendrá en Vercel.
-2. En `vercel.com`: **Add New → Project**, importa el repo y en **Root Directory** elige
-   `cloud-native-angular`. El `vercel.json` ya trae build, carpeta de salida y ruteo.
+2. En `vercel.com`: **Add New → Project**, importa el repo del frontend (la raíz del
+   repo es el proyecto Angular, no hace falta cambiar **Root Directory**). El `vercel.json` ya trae build, carpeta de salida y ruteo.
 3. **Deploy** y copia el dominio.
 4. Portal de Entra → **App registrations** → app del frontend → **Authentication** →
    **Add a platform** → **Single-page application** → pega el dominio.

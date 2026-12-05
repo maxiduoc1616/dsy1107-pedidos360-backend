@@ -1,11 +1,13 @@
 # Pedidos360 — DSY1107
 
 Sistema de pedidos con catálogo, autenticación con Microsoft Entra ID y autorización por roles.
-Monorepo con los tres componentes de la entrega.
+Repositorio del **backend**: microservicios, mensajería (RabbitMQ y Kafka), infraestructura
+y documentación. El frontend Angular está en su propio repositorio,
+`dsy1107-pedidos360-frontend`.
 
 | Carpeta | Qué es | Puerto |
 |---|---|---|
-| `cloud-native-angular/` | Frontend Angular 21 + MSAL | 4200 |
+| `dsy1107-pedidos360-frontend` (repo aparte) | Frontend Angular 21 + MSAL | 4200 |
 | `pedidos-api/` | Microservicio de pedidos (Spring Boot 3.4, Java 21) | 8080 |
 | `catalogo-api/` | Microservicio de catálogo y stock | 8081 |
 | `rabbit-admin-api/` | Microservicio administrador de RabbitMQ (queues, exchanges, bindings) | 8082 |
@@ -59,7 +61,7 @@ Con H2, sin base de datos que instalar:
 ```bash
 cd catalogo-api && mvn spring-boot:run -Dspring-boot.run.profiles=local
 cd pedidos-api  && mvn spring-boot:run -Dspring-boot.run.profiles=local
-cd cloud-native-angular && npm install && npm start
+cd ../dsy1107-pedidos360-frontend && npm install && npm start   # repo del frontend
 ```
 
 Con PostgreSQL, que es lo que se usa en la entrega:
@@ -185,7 +187,7 @@ La Management UI queda en http://localhost:15672 con `labuser` / `labpass` (solo
 cd catalogo-api     && mvn spring-boot:run -Dspring-boot.run.profiles=local
 cd pedidos-api      && mvn spring-boot:run -Dspring-boot.run.profiles=local
 cd rabbit-admin-api && mvn spring-boot:run
-cd cloud-native-angular && npm install && npm start
+cd ../dsy1107-pedidos360-frontend && npm install && npm start   # repo del frontend
 ```
 
 `pedidos-api` declara exchanges, colas y bindings al conectarse. Los consumers escriben en
@@ -383,7 +385,7 @@ cd rabbit-admin-api   && mvn test      # 20 tests
 cd ms-productor-sensores && mvn test
 cd ms-monitor-sensores   && mvn test
 cd kafka-admin-api       && mvn test
-cd cloud-native-angular  && npm test
+cd ../dsy1107-pedidos360-frontend && npm test   # repo del frontend
 ```
 
 Cubren los rechazos 401 y 403, los permisos de cada rol, las transiciones de estado, el
