@@ -137,7 +137,7 @@ routing key; qué colas reciben cada evento lo resuelven los bindings.
 | `pedidos360.direct.exchange` | direct | `pedido.aceptado` | `pedidos360.cocina.queue` | `CocinaConsumer` |
 | `pedidos360.direct.exchange` | direct | `pedido.despachado` | `pedidos360.documentos.queue` | `DocumentosConsumer` |
 | `pedidos360.topic.exchange` | topic | `pedido.#` | `pedidos360.notificaciones.queue` | `NotificacionesConsumer` |
-| `pedidos360.dlx.exchange` | direct | `<cola>.dlq` | `pedidos360.<dominio>.dlq` | — (se revisa y se purga) |
+| `pedidos360.dlx.exchange` | direct | `<cola>.dlq` | `pedidos360.<dominio>.dlq` | `DlqConsumer` (registra en el log) |
 
 Cada cola principal declara `pedidos360.dlx.exchange` como dead-letter exchange y tiene su
 cola `pedidos360.<dominio>.retry`, que retiene el mensaje 5 s y lo devuelve a la principal.
@@ -154,6 +154,18 @@ no se pudo publicar el reintento -> basicNack(requeue=false) -> DLQ (nunca queda
 ```
 
 `Reintentos` cuenta los intentos y publica en `.retry`; el ACK o NACK lo decide cada consumer.
+
+`DlqConsumer` lee las tres DLQ y registra en el log cada mensaje no entregado, con la cola
+de origen, el motivo (`rejected`, `expired` o `maxlen`, de la cabecera `x-death`), la
+routing key original, los intentos y el evento:
+
+```
+[DLQ] mensaje no entregado | dlq=pedidos360.cocina.dlq | cola-origen=pedidos360.cocina.queue | motivo=rejected | veces=1 | routing-key=pedido.aceptado | intentos=3 | evento={"pedidoId":210,...}
+```
+
+Al registrarlo, el mensaje se confirma y sale de la DLQ. Para que los mensajes se queden
+en la DLQ (por ejemplo, para mostrarlos en la Management UI o purgarlos con
+`rabbit-admin-api`), arranque `pedidos-api` con `PEDIDOS360_DLQ_CONSUMIDOR=false`.
 
 ### Levantar el broker
 
@@ -216,8 +228,9 @@ curl -X POST http://localhost:8080/api/lab/pedidos/aceptar -H "Content-Type: app
   -d '{"pedidoId":210,"clienteEmail":"prueba@example.com","falloCocina":true}'
 ```
 
-En el log se ven los intentos 1/3 y 2/3, luego el NACK, y el mensaje queda en
-`pedidos360.cocina.dlq`. Para revisar las colas:
+En el log se ven los intentos 1/3 y 2/3, luego el NACK, el mensaje llega a
+`pedidos360.cocina.dlq` y `DlqConsumer` lo registra con la línea `[DLQ] mensaje no entregado`.
+Con `PEDIDOS360_DLQ_CONSUMIDOR=false` el mensaje se queda en la DLQ. Para revisar las colas:
 
 ```bash
 python monitor/monitor_queues.py --una-vez    # Ready, Unacked, Consumers y alertas de DLQ
@@ -332,6 +345,9 @@ powershell -ExecutionPolicy Bypass -File kafka-lab/scripts/05_enviar_6_lecturas.
 | GET | `/api/admin/kafka/cluster` | Cluster ID, controller y brokers |
 | GET/POST | `/api/admin/kafka/topics` | Listar o crear topics |
 | GET/DELETE | `/api/admin/kafka/topics/{nombre}` | Detalle o eliminación (los topics del laboratorio están protegidos) |
+| PUT | `/api/admin/kafka/topics/{nombre}/config` | Modificar configuraciones, p. ej. `{"configuraciones":{"retention.ms":"3600000"}}` |
+| DELETE | `/api/admin/kafka/topics/{nombre}/config/{clave}` | Quitar el override: la configuración vuelve al default del broker |
+| PUT | `/api/admin/kafka/topics/{nombre}/particiones` | Aumentar particiones, p. ej. `{"particiones":6}` (no se pueden reducir) |
 | GET | `/api/admin/kafka/groups` | Consumer groups |
 | GET | `/api/admin/kafka/groups/{grupo}/lag` | Offset actual, final y lag |
 
@@ -379,12 +395,12 @@ variables disponibles están en [`kafka-lab/.env.example`](kafka-lab/.env.exampl
 ## Pruebas
 
 ```bash
-cd pedidos-api        && mvn test      # 49 tests
+cd pedidos-api        && mvn test      # 51 tests
 cd catalogo-api       && mvn test      # 14 tests
 cd rabbit-admin-api   && mvn test      # 20 tests
 cd ms-productor-sensores && mvn test
 cd ms-monitor-sensores   && mvn test
-cd kafka-admin-api       && mvn test
+cd kafka-admin-api       && mvn test   # 30 tests
 cd ../dsy1107-pedidos360-frontend && npm test   # repo del frontend
 ```
 

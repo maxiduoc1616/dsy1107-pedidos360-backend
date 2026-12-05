@@ -21,8 +21,9 @@ cuenta, con sus propios offsets.
 - Por código al arrancar: `KafkaTopicsConfig` (productor) y
   `KafkaConsumerConfig` (DLT del monitor), con RF3 en el perfil `cluster`.
 - Por script: `kafka-lab/scripts/07_crear_topicos_cluster.ps1`.
-- Por REST: `POST /api/admin/kafka/topics` en `kafka-admin-api`. Los tópicos
-  del sistema están protegidos contra borrado.
+- Por REST: `POST /api/admin/kafka/topics` en `kafka-admin-api` (también modifica
+  configuraciones con `PUT .../config` y aumenta particiones con `PUT .../particiones`).
+  Los tópicos del sistema están protegidos contra borrado y modificación.
 
 ### Contratos (DTO)
 
@@ -49,12 +50,15 @@ Bean Validation (`secuencia` negativa → 400).
 | `pedidos360.direct.exchange` | direct | `pedido.aceptado` | `pedidos360.cocina.queue` | `CocinaConsumer` |
 | `pedidos360.direct.exchange` | direct | `pedido.despachado` | `pedidos360.documentos.queue` | `DocumentosConsumer` |
 | `pedidos360.topic.exchange` | topic | `pedido.#` | `pedidos360.notificaciones.queue` | `NotificacionesConsumer` |
-| `pedidos360.dlx.exchange` | direct | `<cola>.dlq` | `pedidos360.<dominio>.dlq` | revisión y purga |
+| `pedidos360.dlx.exchange` | direct | `<cola>.dlq` | `pedidos360.<dominio>.dlq` | `DlqConsumer` (log) |
 
 - Cada cola principal tiene su `pedidos360.<dominio>.retry`, que retiene el
   mensaje 5 s y lo devuelve a la principal.
 - ACK manual: falla en los intentos 1 y 2 → `.retry`; falla en el 3 →
   `basicNack(requeue=false)` → DLX → `.dlq`.
+- `DlqConsumer` lee las tres DLQ y registra cada mensaje no entregado en el log
+  (cola de origen, motivo de `x-death`, routing key, intentos y evento).
+  `PEDIDOS360_DLQ_CONSUMIDOR=false` lo apaga para que los mensajes queden en la DLQ.
 - Política de retención del clúster (script `infra/03_Politica_Retencion_Windows.ps1`):
   TTL 120 s y máximo 200 mensajes.
 - Administración por REST: `rabbit-admin-api` (rol `Admin`). La topología

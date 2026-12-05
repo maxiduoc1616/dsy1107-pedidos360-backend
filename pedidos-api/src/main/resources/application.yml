@@ -50,3 +50,9 @@ catalogo:
 # Orígenes permitidos por CORS, separados por coma.
 cors:
   allowed-origins: ${CORS_ORIGINS:http://localhost:4200}
+
+pedidos360:
+  dlq:
+    # DlqConsumer registra en el log cada mensaje que llega a una DLQ y lo confirma.
+    # Con false los mensajes se quedan en la DLQ (para verlos en la Management UI).
+    consumidor-habilitado: ${PEDIDOS360_DLQ_CONSUMIDOR:true}
