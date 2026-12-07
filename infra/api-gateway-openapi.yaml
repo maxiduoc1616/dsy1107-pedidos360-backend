@@ -730,3 +730,4 @@ components:
           issuer: "https://login.microsoftonline.com/6bf42f50-ccc9-46e4-ae46-2b6534675957/v2.0"
           audience:
             - "371e0368-c37d-4768-9266-0212824e67ba"
+            - "api://371e0368-c37d-4768-9266-0212824e67ba"
