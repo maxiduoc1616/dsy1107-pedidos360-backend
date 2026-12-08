@@ -31,7 +31,7 @@ info:
 x-amazon-apigateway-cors:
   allowOrigins:
     - "http://localhost:4200"
-    - "https://cloud-native-angular.vercel.app"
+    - "https://dsy1107-pedidos360-frontend-2026.vercel.app"
   allowMethods:
     - GET
     - POST
