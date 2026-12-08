@@ -17,9 +17,11 @@ public class DataSeeder {
         return args -> {
             if (repository.count() == 0) {
                 repository.saveAll(List.of(
-                        new Producto("Notebook corporativo", new BigDecimal("899900"), 50),
-                        new Producto("Licencia de software", new BigDecimal("45000"), 200),
-                        new Producto("Silla ergonómica", new BigDecimal("159990"), 30)));
+                        new Producto("Pizza napolitana", new BigDecimal("12990"), 40),
+                        new Producto("Hamburguesa clásica", new BigDecimal("8990"), 60),
+                        new Producto("Ensalada César", new BigDecimal("6990"), 35),
+                        new Producto("Papas fritas", new BigDecimal("3490"), 80),
+                        new Producto("Bebida 500 ml", new BigDecimal("1990"), 120)));
             }
         };
     }

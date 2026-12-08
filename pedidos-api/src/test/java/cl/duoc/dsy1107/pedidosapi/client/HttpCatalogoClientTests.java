@@ -58,13 +58,13 @@ class HttpCatalogoClientTests {
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(header("Authorization", "Bearer token-operador"))
                 .andRespond(withSuccess(
-                        "{\"id\":1,\"nombre\":\"Notebook\",\"precio\":500000,\"stock\":5}",
+                        "{\"id\":1,\"nombre\":\"Pizza\",\"precio\":12990,\"stock\":5}",
                         MediaType.APPLICATION_JSON));
 
         ProductoCatalogo producto = client.obtenerProducto(1L);
 
-        assertThat(producto.nombre()).isEqualTo("Notebook");
-        assertThat(producto.precio()).isEqualByComparingTo(new BigDecimal("500000"));
+        assertThat(producto.nombre()).isEqualTo("Pizza");
+        assertThat(producto.precio()).isEqualByComparingTo(new BigDecimal("12990"));
         catalogo.verify();
     }
 
@@ -95,11 +95,11 @@ class HttpCatalogoClientTests {
         catalogo.expect(requestTo("http://catalogo/api/catalog/stock/descontar"))
                 .andRespond(withStatus(HttpStatus.CONFLICT)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .body("{\"mensaje\":\"Stock insuficiente para Notebook\"}"));
+                        .body("{\"mensaje\":\"Stock insuficiente para Pizza\"}"));
 
         assertThatThrownBy(() -> client.descontarStock(List.of(new MovimientoStock(1L, 99))))
                 .isInstanceOf(StockInsuficienteException.class)
-                .hasMessageContaining("Notebook");
+                .hasMessageContaining("Pizza");
     }
 
     @Test

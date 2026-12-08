@@ -63,9 +63,9 @@ class PedidoFlujoTests {
     @BeforeEach
     void catalogoConProductos() {
         when(catalogo.obtenerProducto(1L))
-                .thenReturn(new ProductoCatalogo(1L, "Notebook", new BigDecimal("500000"), 10));
+                .thenReturn(new ProductoCatalogo(1L, "Pizza", new BigDecimal("12990"), 10));
         when(catalogo.obtenerProducto(2L))
-                .thenReturn(new ProductoCatalogo(2L, "Mouse", new BigDecimal("20000"), 10));
+                .thenReturn(new ProductoCatalogo(2L, "Hamburguesa", new BigDecimal("8990"), 10));
     }
 
     // Token con los mismos claims que emite Entra ID, convertido con el converter real.
@@ -98,7 +98,7 @@ class PedidoFlujoTests {
                         .contentType(MediaType.APPLICATION_JSON).content(PEDIDO_JSON))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.estado").value("CREADO"))
-                .andExpect(jsonPath("$.total").value(1020000))
+                .andExpect(jsonPath("$.total").value(34970))
                 .andExpect(jsonPath("$.cliente").value("cli1@p360.cl"))
                 .andExpect(jsonPath("$.items", hasSize(2)))
                 .andExpect(jsonPath("$.siguientesEstados", hasSize(2)));
@@ -168,7 +168,7 @@ class PedidoFlujoTests {
     @Test
     void sinStockElPedidoNoSeAcepta() throws Exception {
         long id = crearPedido(usuario("cli1", "Cliente"));
-        doThrow(new StockInsuficienteException("Notebook")).when(catalogo).descontarStock(anyList());
+        doThrow(new StockInsuficienteException("Pizza")).when(catalogo).descontarStock(anyList());
 
         cambiarEstado(id, "ACEPTADO", usuario("op", "Operador"))
                 .andExpect(status().isConflict());
@@ -253,7 +253,7 @@ class PedidoFlujoTests {
     @Test
     void siElStockFallaNoSePublicaElEvento() throws Exception {
         long id = crearPedido(usuario("cli1", "Cliente"));
-        doThrow(new StockInsuficienteException("Notebook")).when(catalogo).descontarStock(anyList());
+        doThrow(new StockInsuficienteException("Pizza")).when(catalogo).descontarStock(anyList());
 
         cambiarEstado(id, "ACEPTADO", usuario("op", "Operador"))
                 .andExpect(status().isConflict());

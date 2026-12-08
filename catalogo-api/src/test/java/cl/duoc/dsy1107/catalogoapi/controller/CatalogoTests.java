@@ -35,14 +35,14 @@ class CatalogoTests {
     @Autowired
     ProductoRepository repository;
 
-    Producto notebook;
-    Producto mouse;
+    Producto pizza;
+    Producto hamburguesa;
 
     @BeforeEach
     void catalogo() {
         repository.deleteAll();
-        notebook = repository.save(new Producto("Notebook", new BigDecimal("500000"), 5));
-        mouse = repository.save(new Producto("Mouse", new BigDecimal("20000"), 10));
+        pizza = repository.save(new Producto("Pizza", new BigDecimal("12990"), 5));
+        hamburguesa = repository.save(new Producto("Hamburguesa", new BigDecimal("8990"), 10));
     }
 
     // Token con los mismos claims que emite Entra ID, convertido con el converter real.
@@ -77,10 +77,10 @@ class CatalogoTests {
         mockMvc.perform(get("/api/catalog/products").with(usuario("Cliente")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(2)))
-                .andExpect(jsonPath("$[0].nombre").value("Mouse"));
-        mockMvc.perform(get("/api/catalog/products/{id}", notebook.getId()).with(usuario("Cliente")))
+                .andExpect(jsonPath("$[0].nombre").value("Hamburguesa"));
+        mockMvc.perform(get("/api/catalog/products/{id}", pizza.getId()).with(usuario("Cliente")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.precio").value(500000))
+                .andExpect(jsonPath("$.precio").value(12990))
                 .andExpect(jsonPath("$.stock").value(5));
     }
 
@@ -95,7 +95,7 @@ class CatalogoTests {
 
     @Test
     void soloAdminCreaProductos() throws Exception {
-        String body = "{\"nombre\":\"Teclado\",\"precio\":29990,\"stock\":15}";
+        String body = "{\"nombre\":\"Ensalada César\",\"precio\":29990,\"stock\":15}";
         mockMvc.perform(post("/api/catalog/products").with(usuario("Operador"))
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isForbidden());
@@ -108,19 +108,19 @@ class CatalogoTests {
 
     @Test
     void adminEditaPrecioYStock() throws Exception {
-        mockMvc.perform(put("/api/catalog/products/{id}", mouse.getId()).with(usuario("Admin"))
+        mockMvc.perform(put("/api/catalog/products/{id}", hamburguesa.getId()).with(usuario("Admin"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"nombre\":\"Mouse inalámbrico\",\"precio\":25000,\"stock\":40}"))
+                        .content("{\"nombre\":\"Hamburguesa doble\",\"precio\":25000,\"stock\":40}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.nombre").value("Mouse inalámbrico"))
+                .andExpect(jsonPath("$.nombre").value("Hamburguesa doble"))
                 .andExpect(jsonPath("$.stock").value(40));
     }
 
     @Test
     void clienteNoEditaProductos() throws Exception {
-        mockMvc.perform(put("/api/catalog/products/{id}", mouse.getId()).with(usuario("Cliente"))
+        mockMvc.perform(put("/api/catalog/products/{id}", hamburguesa.getId()).with(usuario("Cliente"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"nombre\":\"Mouse\",\"precio\":1,\"stock\":1}"))
+                        .content("{\"nombre\":\"Hamburguesa\",\"precio\":1,\"stock\":1}"))
                 .andExpect(status().isForbidden());
     }
 
@@ -139,12 +139,12 @@ class CatalogoTests {
     void operadorDescuentaStock() throws Exception {
         mockMvc.perform(post("/api/catalog/stock/descontar").with(usuario("Operador"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"items\":[" + movimiento(notebook.getId(), 2) + ","
-                                + movimiento(mouse.getId(), 3) + "]}"))
+                        .content("{\"items\":[" + movimiento(pizza.getId(), 2) + ","
+                                + movimiento(hamburguesa.getId(), 3) + "]}"))
                 .andExpect(status().isOk());
-        mockMvc.perform(get("/api/catalog/products/{id}", notebook.getId()).with(usuario("Operador")))
+        mockMvc.perform(get("/api/catalog/products/{id}", pizza.getId()).with(usuario("Operador")))
                 .andExpect(jsonPath("$.stock").value(3));
-        mockMvc.perform(get("/api/catalog/products/{id}", mouse.getId()).with(usuario("Operador")))
+        mockMvc.perform(get("/api/catalog/products/{id}", hamburguesa.getId()).with(usuario("Operador")))
                 .andExpect(jsonPath("$.stock").value(7));
     }
 
@@ -152,12 +152,12 @@ class CatalogoTests {
     void sinStockSuficienteNoDescuentaNinguno() throws Exception {
         mockMvc.perform(post("/api/catalog/stock/descontar").with(usuario("Operador"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"items\":[" + movimiento(mouse.getId(), 3) + ","
-                                + movimiento(notebook.getId(), 6) + "]}"))
+                        .content("{\"items\":[" + movimiento(hamburguesa.getId(), 3) + ","
+                                + movimiento(pizza.getId(), 6) + "]}"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.mensaje").value(org.hamcrest.Matchers.containsString("Notebook")));
-        // Todo o nada: el mouse tampoco se descontó.
-        mockMvc.perform(get("/api/catalog/products/{id}", mouse.getId()).with(usuario("Operador")))
+                .andExpect(jsonPath("$.mensaje").value(org.hamcrest.Matchers.containsString("Pizza")));
+        // Todo o nada: la hamburguesa tampoco se descontó.
+        mockMvc.perform(get("/api/catalog/products/{id}", hamburguesa.getId()).with(usuario("Operador")))
                 .andExpect(jsonPath("$.stock").value(10));
     }
 
@@ -165,8 +165,8 @@ class CatalogoTests {
     void lineasRepetidasSeSumanAntesDeValidar() throws Exception {
         mockMvc.perform(post("/api/catalog/stock/descontar").with(usuario("Operador"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"items\":[" + movimiento(notebook.getId(), 3) + ","
-                                + movimiento(notebook.getId(), 3) + "]}"))
+                        .content("{\"items\":[" + movimiento(pizza.getId(), 3) + ","
+                                + movimiento(pizza.getId(), 3) + "]}"))
                 .andExpect(status().isConflict());
     }
 
@@ -182,7 +182,7 @@ class CatalogoTests {
     void clienteNoMueveStock() throws Exception {
         mockMvc.perform(post("/api/catalog/stock/descontar").with(usuario("Cliente"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"items\":[" + movimiento(mouse.getId(), 1) + "]}"))
+                        .content("{\"items\":[" + movimiento(hamburguesa.getId(), 1) + "]}"))
                 .andExpect(status().isForbidden());
     }
 
@@ -190,9 +190,9 @@ class CatalogoTests {
     void reponerDevuelveStock() throws Exception {
         mockMvc.perform(post("/api/catalog/stock/reponer").with(usuario("Admin"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"items\":[" + movimiento(notebook.getId(), 4) + "]}"))
+                        .content("{\"items\":[" + movimiento(pizza.getId(), 4) + "]}"))
                 .andExpect(status().isOk());
-        mockMvc.perform(get("/api/catalog/products/{id}", notebook.getId()).with(usuario("Admin")))
+        mockMvc.perform(get("/api/catalog/products/{id}", pizza.getId()).with(usuario("Admin")))
                 .andExpect(jsonPath("$.stock").value(9));
     }
 }
